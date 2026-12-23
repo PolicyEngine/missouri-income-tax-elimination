@@ -120,6 +120,22 @@ describe('useEconomyImpact', () => {
     act(() => root.unmount());
   });
 
+  it('sends no comparison for a year the reform leaves unchanged', async () => {
+    const { latest, root } = renderEconomyImpactHook();
+    const [unchangedYear, ...changedYears] = REFORM_YEARS;
+    await act(async () => {
+      void latest.hook!.run(reform, new Set([unchangedYear]));
+    });
+
+    expect(startedReads.map((read) => read.year)).toEqual(changedYears.slice(0, 4));
+    expect(latest.hook!.years.find((year) => year.year === unchangedYear)).toMatchObject({
+      status: 'ok',
+      budget: { state_tax_revenue_impact: 0 },
+    });
+
+    act(() => root.unmount());
+  });
+
   it('sends no further statewide read after one is refused for the shared limit', async () => {
     const { latest, root } = renderEconomyImpactHook();
     await act(async () => {

@@ -772,12 +772,9 @@ describe("pollEconomicImpact", () => {
   });
 
   it("asks the user to wait when starting a comparison gets no answer", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => {
-        throw new TypeError("Failed to fetch");
-      }),
-    );
+    const recordedRequests = stubFetch(() => {
+      throw new TypeError("Failed to fetch");
+    });
 
     expect(await failureOf(pollEconomicImpact(reform, 2027))).toMatchObject({
       message: expect.stringMatching(
@@ -785,7 +782,29 @@ describe("pollEconomicImpact", () => {
         // says when to try again.
         /could not be reached.*shares a limit on calculations a minute, which may have been reached\. Try again in a minute\.$/i,
       ),
+      status: null,
+      rateLimited: true,
     });
+    expect(recordedRequests.map((request) => request.method)).toEqual(["POST"]);
+  });
+
+  it("shows the reason and status when starting the comparison is refused", async () => {
+    const recordedRequests = stubFetch(() =>
+      jsonResponse(422, {
+        status: "error",
+        message: "The reform names a parameter that does not exist.",
+        result: null,
+      }),
+    );
+
+    expect(await failureOf(pollEconomicImpact(reform, 2027))).toMatchObject({
+      message:
+        "PolicyEngine could not compare the economy for 2027 (HTTP 422): The " +
+        "reform names a parameter that does not exist.",
+      status: 422,
+      rateLimited: false,
+    });
+    expect(recordedRequests.map((request) => request.method)).toEqual(["POST"]);
   });
 });
 

@@ -102,7 +102,7 @@ async function runWithConcurrency<T>(
   await Promise.all(runners);
 }
 
-/** PolicyEngine's /us/economy returns intra-decile buckets keyed by
+/** API v2's economy result keys intra-decile buckets by
  *  human-readable strings ("Gain more than 5%"); the rest of the app
  *  speaks snake-case. Translate on the way out. */
 const INTRA_KEY_MAP: Record<string, keyof IntraDecile['all']> = {

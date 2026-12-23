@@ -236,8 +236,9 @@ function failureFor(
     );
   }
   const detail = dashboardApiMessage(error.body) ?? 'Try again in a few minutes.';
-  // API v2 answers a comparison that ran and failed with HTTP 200, a status
-  // that tells the reader nothing.
+  // A status below 300 belongs to a request that was answered but failed,
+  // such as a comparison that ran and failed, which API v2 answers with
+  // HTTP 200: the status tells the reader nothing.
   const httpStatus = error.status < 300 ? '' : ` (HTTP ${error.status})`;
   return new DashboardApiFailure(
     `PolicyEngine could not ${action}${httpStatus}: ${detail}`,
