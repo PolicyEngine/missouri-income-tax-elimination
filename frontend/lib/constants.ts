@@ -27,7 +27,7 @@ export const HOUSEHOLD_MAX_EARNINGS = 400000;
 /** Initial year the household + statewide year-picker lands on. */
 export const DEFAULT_SELECTED_YEAR = 2027;
 
-/** Cap on parallel /us/economy and /us/calculate fetches. 4 keeps the
+/** Cap on parallel statewide comparisons and household years. 4 keeps the
  * 9-year window to 2 batches when 2027 short-circuits as a baseline-
  * equal year (1 zero + 4 + 4). */
 export const FETCH_CONCURRENCY = 4;

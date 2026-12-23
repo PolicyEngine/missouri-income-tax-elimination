@@ -226,7 +226,7 @@ function ReformImpactTab() {
   // everyone on the network shares the limit.
   const calculationPauseSeconds = useHouseholdCalculationPause();
 
-  // One /us/economy poll per year feeds all four statewide tabs —
+  // One comparison a year, through API v2, feeds all four statewide tabs —
   // budget data, decile, intra-decile, poverty all come back together.
   const {
     years: economyYears,

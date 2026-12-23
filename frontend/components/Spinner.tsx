@@ -1,6 +1,6 @@
 /** Same spinner pattern used by ImpactAnalysis for household calculations,
- *  so the statewide tabs visually match while their /us/economy polls
- *  are in flight. Use `size="sm"` for inline status badges, `size="lg"`
+ *  so the statewide tabs visually match while their comparisons are in
+ *  flight. Use `size="sm"` for inline status badges, `size="lg"`
  *  for full-card placeholders. */
 interface Props {
   label?: React.ReactNode;
