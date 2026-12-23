@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   api,
-  createPolicy,
   householdCalculationLimit,
   householdCalculationPauseRemaining,
   pauseHouseholdCalculations,
@@ -687,9 +686,69 @@ describe("calculateHouseholdImpact", () => {
   });
 });
 
-describe("createPolicy", () => {
-  it("asks the user to wait a minute when storing the reform is refused", async () => {
-    stubFetch(
+describe("pollEconomicImpact", () => {
+  // The report and run that API v2 answers a comparison's start with.
+  const startedComparison = {
+    report: "3f2b6c1e-7a4d-4e8b-9c0f-1d2e3a4b5c6d",
+    run: "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
+  };
+  const comparisonUrl =
+    `${DASHBOARD_API}/economy/compare?country=us` +
+    `&report=${startedComparison.report}&run=${startedComparison.run}`;
+
+  it("compares the reform with current law in Missouri, then reads it until it is ready", async () => {
+    vi.useFakeTimers();
+    const statewideResult = { budget: { budgetary_impact: -1_000_000 } };
+    let reads = 0;
+    const recordedRequests = stubFetch((request) => {
+      if (request.method === "POST") {
+        return jsonResponse(201, startedComparison);
+      }
+      reads += 1;
+      return reads === 1
+        ? jsonResponse(200, { status: "computing", message: null, result: null })
+        : okAnswer(statewideResult);
+    });
+
+    const comparison = pollEconomicImpact(reform, 2027);
+    await vi.advanceTimersByTimeAsync(5_000);
+
+    expect(await comparison).toEqual(statewideResult);
+    // No baseline: API v2 compares the reform with current law.
+    expect(recordedRequests).toEqual([
+      {
+        url: `${DASHBOARD_API}/economy/compare`,
+        method: "POST",
+        body: { country: "us", region: "state/mo", year: 2027, reform },
+      },
+      { url: comparisonUrl, method: "GET", body: undefined },
+      { url: comparisonUrl, method: "GET", body: undefined },
+    ]);
+  });
+
+  it("shows a failed comparison's message without an HTTP status", async () => {
+    // API v2 answers a comparison that ran and failed with HTTP 200.
+    stubFetch((request) =>
+      request.method === "POST"
+        ? jsonResponse(201, startedComparison)
+        : jsonResponse(200, {
+            status: "error",
+            message: "The economy simulation failed.",
+            result: null,
+          }),
+    );
+
+    expect(await failureOf(pollEconomicImpact(reform, 2027))).toMatchObject({
+      message:
+        "PolicyEngine could not compare the economy for 2027: The economy " +
+        "simulation failed.",
+      rateLimited: false,
+    });
+  });
+
+  it("asks the user to wait a minute when starting the comparison is refused", async () => {
+    vi.useFakeTimers();
+    const recordedRequests = stubFetch(
       () =>
         new Response("Too Many Requests", {
           status: 429,
@@ -697,72 +756,22 @@ describe("createPolicy", () => {
         }),
     );
 
-    expect(await failureOf(createPolicy(reform))).toMatchObject({
+    const failure = failureOf(pollEconomicImpact(reform, 2027));
+    await vi.advanceTimersByTimeAsync(0);
+
+    // A refused start is shown at once, and not sent again.
+    expect(recordedRequests.map((request) => request.method)).toEqual(["POST"]);
+    expect(await failure).toMatchObject({
       message:
         "Everyone on your network, such as a workshop or an office, shares " +
         "a limit on calculations a minute, and it has been reached. Try " +
         "again in a minute.",
       status: 429,
+      rateLimited: true,
     });
   });
 
-  it("stores the reform through the dashboard API and returns its ID", async () => {
-    const recordedRequests = stubFetch(() => jsonResponse(201, { id: 98765 }));
-
-    const policyId = await createPolicy(reform);
-
-    expect(policyId).toBe(98765);
-    expect(recordedRequests).toEqual([
-      {
-        url: `${DASHBOARD_API}/policies`,
-        method: "POST",
-        body: { country: "us", parameters: reform },
-      },
-    ]);
-  });
-});
-
-describe("pollEconomicImpact", () => {
-  it("polls the Missouri comparison through the dashboard API until it is ready", async () => {
-    vi.useFakeTimers();
-    const statewideResult = { budget: { budgetary_impact: -1_000_000 } };
-    let reads = 0;
-    const recordedRequests = stubFetch(() => {
-      reads += 1;
-      return reads === 1
-        ? jsonResponse(200, { status: "computing", message: null, result: null })
-        : okAnswer(statewideResult);
-    });
-
-    const comparison = pollEconomicImpact(98765, 2027);
-    await vi.advanceTimersByTimeAsync(5_000);
-
-    expect(await comparison).toEqual(statewideResult);
-    const comparisonUrl =
-      `${DASHBOARD_API}/economy/compare?country=us&policy=98765&baseline=2` +
-      "&region=mo&year=2027";
-    expect(recordedRequests.map((request) => request.url)).toEqual([
-      comparisonUrl,
-      comparisonUrl,
-    ]);
-  });
-
-  it("shows a failed comparison's message", async () => {
-    stubFetch(() =>
-      jsonResponse(502, {
-        status: "error",
-        message: "The economy simulation failed.",
-        result: null,
-        retry_after_seconds: 300,
-      }),
-    );
-
-    expect(await failureOf(pollEconomicImpact(98765, 2027))).toMatchObject({
-      message: expect.stringContaining("The economy simulation failed."),
-    });
-  });
-
-  it("asks the user to wait when a comparison read gets no answer", async () => {
+  it("asks the user to wait when starting a comparison gets no answer", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => {
@@ -770,7 +779,7 @@ describe("pollEconomicImpact", () => {
       }),
     );
 
-    expect(await failureOf(pollEconomicImpact(98765, 2027))).toMatchObject({
+    expect(await failureOf(pollEconomicImpact(reform, 2027))).toMatchObject({
       message: expect.stringMatching(
         // No countdown is shown for the statewide results, so the message
         // says when to try again.

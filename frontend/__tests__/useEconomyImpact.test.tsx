@@ -1,6 +1,6 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useEconomyImpact } from '@/hooks/useEconomyImpact';
 import { DashboardApiFailure } from '@/lib/api';
@@ -8,6 +8,7 @@ import { REFORM_YEARS } from '@/lib/constants';
 import type { EconomyImpactResult } from '@/lib/types';
 
 interface PendingRead {
+  reform: unknown;
   year: number;
   signal: AbortSignal | undefined;
   resolve: (result: EconomyImpactResult) => void;
@@ -22,15 +23,14 @@ const { startedReads } = vi.hoisted(() => ({
 
 vi.mock('@/lib/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/api')>()),
-  createPolicy: async () => 98765,
   pollEconomicImpact: (
-    _policyId: number,
+    reform: unknown,
     year: number,
     _onUpdate: unknown,
     signal?: AbortSignal,
   ) =>
     new Promise<EconomyImpactResult>((resolve, reject) => {
-      startedReads.push({ year, signal, resolve, reject });
+      startedReads.push({ reform, year, signal, resolve, reject });
     }),
 }));
 
@@ -88,11 +88,38 @@ async function endCancelledReads(): Promise<void> {
   });
 }
 
+beforeEach(() => {
+  // The statewide reads are mocked, so no request leaves these tests.
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => {
+      throw new TypeError('These tests send no request.');
+    }),
+  );
+});
+
 afterEach(() => {
   startedReads.splice(0);
+  vi.unstubAllGlobals();
 });
 
 describe('useEconomyImpact', () => {
+  it("asks for each year's comparison with the reform at once", async () => {
+    const { latest, root } = renderEconomyImpactHook();
+    await act(async () => {
+      void latest.hook!.run(reform);
+    });
+
+    // Four years at a time, each compared with current law.
+    expect(startedReads.map((read) => [read.year, read.reform])).toEqual(
+      REFORM_YEARS.slice(0, 4).map((year) => [year, reform]),
+    );
+    expect(latest.hook!.years.every((year) => year.status === 'computing')).toBe(true);
+    expect(fetch).not.toHaveBeenCalled();
+
+    act(() => root.unmount());
+  });
+
   it('sends no further statewide read after one is refused for the shared limit', async () => {
     const { latest, root } = renderEconomyImpactHook();
     await act(async () => {
