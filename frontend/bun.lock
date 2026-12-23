@@ -5,7 +5,7 @@
     "": {
       "name": "missouri-income-tax-elimination-calculator",
       "dependencies": {
-        "@policyengine/api-client": "^0.1.1",
+        "@policyengine/api-client": "^0.3.0",
         "@policyengine/ui-kit": "^0.9.0",
         "@tanstack/react-query": "^5.17.9",
         "axios": "^1.6.5",
@@ -272,7 +272,7 @@
 
     "@nolyfill/is-core-module": ["@nolyfill/is-core-module@1.0.39", "", {}, ""],
 
-    "@policyengine/api-client": ["@policyengine/api-client@0.1.1", "", {}, "sha512-zomphBy4FC+3FJHU5eL1BH14IgnwGIAm0r1DoZUgNz/MTLTI4jgUtY8DdK+vVuHlQrWWkb7+1BifWm7HMxYhfQ=="],
+    "@policyengine/api-client": ["@policyengine/api-client@0.3.0", "", {}, "sha512-d8J7CfhrxsDlmXG4xFXSL55keUTzUgLymYD77vlQCdaUhld/104PdoiaoZUz1+zQ2+XW7p5zt4CEg639wBQgxQ=="],
 
     "@policyengine/ui-kit": ["@policyengine/ui-kit@0.9.0", "", { "dependencies": { "class-variance-authority": "^0.7.1", "clsx": "^2.1.1", "cmdk": "^1.1.1", "d3-geo": "^3.1.0", "dayjs": "^1.11.13", "lucide-react": "^0.577.0", "radix-ui": "^1.4.3", "tailwind-merge": "^3.5.0", "tw-animate-css": "^1.4.0" }, "peerDependencies": { "react": ">=19", "react-dom": ">=19", "recharts": ">=2.12" } }, "sha512-oPqMSr+qSdY/63xZ8b7dO3q5Bhceg5UQCiZ/m4tOqcywviQk5VO8FKzkUR8pzmFIv8Q4TB3b2OB0ZKfo6UzHQw=="],
 
