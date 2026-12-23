@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useRef, useState } from 'react';
-import { createPolicy, DashboardApiFailure, pollEconomicImpact } from '@/lib/api';
+import { DashboardApiFailure, pollEconomicImpact } from '@/lib/api';
 import { FETCH_CONCURRENCY, REFORM_YEARS } from '@/lib/constants';
 import type {
   BudgetImpact,
@@ -28,7 +28,7 @@ export interface YearEconomyImpact {
 export type YearImpact = YearEconomyImpact;
 
 /** Synthesised zero-impact budget for baseline-equal years — skips the
- *  /us/economy round trip and lets StateImpact draw a flat zero line. */
+ *  year's comparison and lets StateImpact draw a flat zero line. */
 const ZERO_BUDGET: BudgetImpact = {
   baseline_net_income: 0,
   budgetary_impact: 0,
@@ -175,7 +175,7 @@ function extractFromResult(result: EconomyImpactResult): {
 }
 
 /**
- * Single per-year /us/economy poll feeds all four statewide tabs —
+ * One comparison a year, through API v2, feeds all four statewide tabs —
  * Budgetary (budget), Distributional (decile), Winners & losers
  * (intra_decile), Poverty (poverty). Previously useStateImpact and
  * useFullEconomyImpact each fired their own batch, doubling the API
@@ -202,7 +202,7 @@ export function useEconomyImpact() {
       const initial: YearEconomyImpact[] = REFORM_YEARS.map((y) =>
         unchangedYears?.has(y)
           ? { year: y, status: 'ok', ...ZERO_YEAR }
-          : { year: y, status: 'pending' },
+          : { year: y, status: 'computing' },
       );
       setYears(initial);
 
@@ -213,21 +213,11 @@ export function useEconomyImpact() {
       }
 
       try {
-        const policyId = await createPolicy(reform);
-
-        setYears((prev) =>
-          prev.map((p) =>
-            unchangedYears?.has(p.year)
-              ? p
-              : { ...p, status: 'computing' as const },
-          ),
-        );
-
         await runWithConcurrency(yearsToFire, FETCH_CONCURRENCY, async (y) => {
           if (controller.signal.aborted) return;
           try {
             const result = await pollEconomicImpact(
-              policyId,
+              reform,
               y,
               undefined,
               controller.signal,
@@ -267,17 +257,6 @@ export function useEconomyImpact() {
             );
           }
         });
-      } catch (e) {
-        if (!controller.signal.aborted) {
-          const message = e instanceof Error ? e.message : 'Unknown error';
-          setYears((prev) =>
-            prev.map((p) =>
-              unchangedYears?.has(p.year)
-                ? p
-                : { year: p.year, status: 'error', error: message },
-            ),
-          );
-        }
       } finally {
         // A new run or a reset replaces or clears `abortRef` and manages
         // `running` itself; a run stopped for the shared limit is still the

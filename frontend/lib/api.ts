@@ -2,9 +2,9 @@
  * PolicyEngine calculations for the Missouri Income Tax Elimination
  * dashboard, through www.policyengine.org's dashboard API.
  *
- * The page never calls the PolicyEngine Public API itself: the dashboard
- * API's server adds PolicyEngine's credential and forwards household
- * calculations, stored policies and economy comparisons to the Public API.
+ * The page never calls PolicyEngine's back end itself: the dashboard API's
+ * server adds PolicyEngine's credential and forwards household
+ * calculations and economy comparisons to API v2.
  *
  * Unlike the Utah/SC dashboards, reforms here are user-supplied. The API
  * client accepts an explicit `reform` dict. The household impact is computed
@@ -29,9 +29,6 @@ import type {
 import { buildHouseholdSituation, interpolate } from './household';
 
 const policyengine = createPolicyEngineApiClient();
-
-/** PolicyEngine's baseline policy id for current law (US). */
-export const BASELINE_POLICY_ID = 2;
 
 /**
  * How long a household calculation may take, counted from when it is sent,
@@ -239,8 +236,11 @@ function failureFor(
     );
   }
   const detail = dashboardApiMessage(error.body) ?? 'Try again in a few minutes.';
+  // API v2 answers a comparison that ran and failed with HTTP 200, a status
+  // that tells the reader nothing.
+  const httpStatus = error.status < 300 ? '' : ` (HTTP ${error.status})`;
   return new DashboardApiFailure(
-    `PolicyEngine could not ${action} (HTTP ${error.status}): ${detail}`,
+    `PolicyEngine could not ${action}${httpStatus}: ${detail}`,
     error.status,
   );
 }
@@ -457,46 +457,24 @@ export const api = {
 
 
 /**
- * Store a reform as a PolicyEngine policy. Returns its numeric ID, usable
- * in economy comparisons.
- */
-export async function createPolicy(
-  policy: Record<string, Record<string, number | boolean>>,
-): Promise<number> {
-  try {
-    return await policyengine.createPolicy({ country: 'us', parameters: policy });
-  } catch (error) {
-    if (error instanceof PolicyEngineApiError) {
-      throw failureFor(error, 'store this reform');
-    }
-    throw error;
-  }
-}
-
-/**
- * Poll the statewide (Missouri) comparison of a policy with the baseline for
- * one year until it is ready. Calls `onUpdate` with each intermediate status
- * ("computing"). Respects `abortSignal` for cancellation. The client reads
- * every 5 seconds, waits out a rate-limited read the page can see, and gives
- * up after 30 minutes.
+ * Compare `reform` with current law in Missouri for one year, through API
+ * v2, and wait until the comparison is ready. Calls `onUpdate` with each
+ * intermediate status ("computing"). Respects `abortSignal` for
+ * cancellation. The client reads every 5 seconds, waits out a rate-limited
+ * read the page can see, and gives up after 30 minutes. A refused start,
+ * and a comparison that ran and failed, fail at once.
  */
 export async function pollEconomicImpact(
-  policyId: number,
+  reform: Record<string, Record<string, number | boolean>>,
   year: number,
   onUpdate?: (status: string) => void,
   abortSignal?: AbortSignal,
-  baselinePolicyId: number = BASELINE_POLICY_ID,
 ): Promise<EconomyImpactResult> {
   let result: EconomyImpactResult | null;
   try {
+    // With no baseline, API v2 compares the reform with current law.
     result = await policyengine.compareEconomy<EconomyImpactResult>(
-      {
-        country: 'us',
-        policy: policyId,
-        baseline: baselinePolicyId,
-        region: 'mo',
-        year,
-      },
+      { country: 'us', region: 'state/mo', year, reform },
       {
         signal: abortSignal,
         onProgress: onUpdate ? (answer) => onUpdate(answer.status) : undefined,
